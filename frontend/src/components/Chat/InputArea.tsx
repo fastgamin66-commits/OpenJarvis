@@ -13,6 +13,14 @@ import {
 } from '../../lib/chat-telemetry';
 import { MicButton } from './MicButton';
 import { useSpeech } from '../../hooks/useSpeech';
+import {
+  recallContext,
+  learnFromTurn,
+  persistConversation,
+  persistMessage,
+  getJarvisSettings,
+  buildSystemPrompt,
+} from '../../lib/jarvis-memory';
 import type {
   ChatMessage,
   MessageTelemetry,
@@ -195,12 +203,30 @@ export function InputArea() {
     };
     addMessage(convId, userMsg);
 
-    // Build API messages before adding assistant placeholder
+    // Persist the user turn server-side (conversation + message). Failures
+    // are non-fatal: chat continues even if memory storage is unreachable.
+    const conv = useAppStore.getState().conversations.find((c) => c.id === convId);
+    if (conv) {
+      void persistConversation(conv.id, conv.title, conv.createdAt, conv.updatedAt);
+    }
+    void persistMessage(convId, userMsg.id, 'user', content, userMsg.timestamp);
+
+    // Build API messages before adding assistant placeholder. JARVIS persona
+    // + retrieved memories ride in one leading system message; the local
+    // server folds caller system prompts into its identity pass-through.
     const currentMessages = useAppStore.getState().messages;
-    const apiMessages = currentMessages.map((m) => ({
-      role: m.role,
-      content: m.content,
-    }));
+    const [settings, recall] = await Promise.all([
+      getJarvisSettings().catch(() => null),
+      recallContext(content).catch(() => ({ memoryBlock: '', recallCount: 0 })),
+    ]);
+    const systemPrompt = buildSystemPrompt(settings, recall.memoryBlock);
+    const apiMessages = [
+      ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+      ...currentMessages.map((m) => ({
+        role: m.role,
+        content: m.content,
+      })),
+    ];
 
     const assistantMsg: ChatMessage = {
       id: generateId(),
@@ -531,6 +557,19 @@ export function InputArea() {
           .catch(() => {});
       }
     }
+
+    // Persist the assistant reply and run the memory-learning pass on the
+    // user's message (gated server-side by the auto-learn preference).
+    const finalConv = useAppStore.getState().conversations.find((c) => c.id === convId);
+    const finalAssistant = finalConv?.messages[finalConv.messages.length - 1];
+    if (finalAssistant && finalAssistant.role === 'assistant') {
+      void persistMessage(convId, finalAssistant.id, 'assistant', accumulatedContent, finalAssistant.timestamp);
+    }
+    void learnFromTurn({
+      userMessage: content,
+      conversationId: convId,
+      conversationTitle: finalConv?.title ?? 'New conversation',
+    }).catch(() => {});
   }, [
     input,
     activeId,
