@@ -203,13 +203,21 @@ export function InputArea() {
     };
     addMessage(convId, userMsg);
 
-    // Persist the user turn server-side (conversation + message). Failures
-    // are non-fatal: chat continues even if memory storage is unreachable.
+    // Persist the user turn server-side (conversation + message). The
+    // conversation row must exist before message inserts (foreign key), so
+    // these are chained. Failures are non-fatal: chat continues even if
+    // memory storage is unreachable.
     const conv = useAppStore.getState().conversations.find((c) => c.id === convId);
-    if (conv) {
-      void persistConversation(conv.id, conv.title, conv.createdAt, conv.updatedAt);
-    }
-    void persistMessage(convId, userMsg.id, 'user', content, userMsg.timestamp);
+    void (async () => {
+      try {
+        if (conv) {
+          await persistConversation(conv.id, conv.title, conv.createdAt, conv.updatedAt);
+        }
+        await persistMessage(convId, userMsg.id, 'user', content, userMsg.timestamp);
+      } catch {
+        // non-fatal
+      }
+    })();
 
     // Build API messages before adding assistant placeholder. JARVIS persona
     // + retrieved memories ride in one leading system message; the local
@@ -562,9 +570,19 @@ export function InputArea() {
     // user's message (gated server-side by the auto-learn preference).
     const finalConv = useAppStore.getState().conversations.find((c) => c.id === convId);
     const finalAssistant = finalConv?.messages[finalConv.messages.length - 1];
-    if (finalAssistant && finalAssistant.role === 'assistant') {
-      void persistMessage(convId, finalAssistant.id, 'assistant', accumulatedContent, finalAssistant.timestamp);
-    }
+    void (async () => {
+      try {
+        if (finalAssistant && finalAssistant.role === 'assistant') {
+          // Refresh the conversation row first so it exists for the message.
+          if (finalConv) {
+            await persistConversation(finalConv.id, finalConv.title, finalConv.createdAt, finalConv.updatedAt);
+          }
+          await persistMessage(convId, finalAssistant.id, 'assistant', accumulatedContent, finalAssistant.timestamp);
+        }
+      } catch {
+        // non-fatal
+      }
+    })();
     void learnFromTurn({
       userMessage: content,
       conversationId: convId,

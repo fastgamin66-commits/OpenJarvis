@@ -1,0 +1,8 @@
+# Supabase project configuration for Bolt-deployed edge functions.
+
+[functions.jarvis-voice]
+entrypoint = "./functions/jarvis-voice/index.ts"
+verify_jwt = false
+# Deployed with verify_jwt = false: the browser probe calls /health with only
+# the anon key (no user sign-in in this app). The function is a narrow proxy
+# and holds no data, so this is safe.

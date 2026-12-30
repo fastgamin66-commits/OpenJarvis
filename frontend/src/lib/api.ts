@@ -441,7 +441,9 @@ export interface TtsHealth {
   reason?: string;
 }
 
-export async function synthesizeSpeech(
+// Local TTS backend call -- the fallback used when the ElevenLabs cloud
+// voice (routed through the jarvis-voice edge function) is unavailable.
+async function localSynthesizeSpeech(
   text: string,
   opts: { voiceId?: string; speed?: number; signal?: AbortSignal } = {},
 ): Promise<Blob> {
@@ -464,10 +466,29 @@ export async function synthesizeSpeech(
   return res.blob();
 }
 
-export async function fetchTtsHealth(): Promise<TtsHealth> {
+/**
+ * Speech synthesis entry point. Prefers the ElevenLabs British JARVIS voice
+ * (key held server-side) and falls back to the local OpenJarvis backend.
+ */
+export async function synthesizeSpeech(
+  text: string,
+  opts: { voiceId?: string; speed?: number; signal?: AbortSignal } = {},
+): Promise<Blob> {
+  const { synthesizeWithFallback } = await import('./jarvis-voice');
+  const { blob } = await synthesizeWithFallback(text, opts, localSynthesizeSpeech);
+  return blob;
+}
+
+async function localTtsHealth(): Promise<TtsHealth> {
   const res = await apiFetch(`/v1/speech/tts/health`);
   if (!res.ok) return { available: false };
   return res.json();
+}
+
+export async function fetchTtsHealth(): Promise<TtsHealth> {
+  const { fetchVoiceHealth } = await import('./jarvis-voice');
+  const health = await fetchVoiceHealth(localTtsHealth);
+  return { available: health.available, backend: health.backend };
 }
 
 export async function fetchSpeechHealth(): Promise<SpeechHealth> {

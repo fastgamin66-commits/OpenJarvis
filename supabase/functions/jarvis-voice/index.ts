@@ -120,3 +120,5 @@ Deno.serve(async (req: Request) => {
     );
   }
 });
+
+// redeploy marker: verify_jwt=false
