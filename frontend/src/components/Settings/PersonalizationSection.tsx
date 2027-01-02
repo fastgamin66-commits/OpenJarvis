@@ -5,8 +5,8 @@ import {
   getJarvisSettings,
   saveJarvisSettings,
   JARVIS_PERSONA,
-} from '../lib/jarvis-memory';
-import { probeElevenLabs } from '../lib/jarvis-voice';
+} from '../../lib/jarvis-memory';
+import { probeElevenLabs } from '../../lib/jarvis-voice';
 
 interface RowProps {
   label: string;
@@ -74,7 +74,7 @@ export function PersonalizationSection() {
 
   useEffect(() => {
     getJarvisSettings()
-      .then((s) => {
+      .then((s: JarvisSettings | null) => {
         setSettings(s);
         if (s) {
           setDraft({

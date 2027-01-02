@@ -438,7 +438,7 @@ export async function learnFromTurn(opts: {
   const settings = await getJarvisSettings();
   if (!settings?.auto_learn) return 0;
 
-  const candidates = extractCandidates(userMessage);
+  const candidates = extractCandidates(opts.userMessage);
   if (candidates.length === 0) return 0;
 
   const existing = await listMemories();
