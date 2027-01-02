@@ -37,6 +37,7 @@ import {
   type MemoryStats,
 } from '../lib/api';
 import { isAutoUpdateDisabled, setAutoUpdateDisabled } from '../components/Desktop/UpdateChecker';
+import { PersonalizationSection } from '../components/Settings/PersonalizationSection';
 
 const CLOUD_KEY_STATUS_CHANGED = 'openjarvis-cloud-key-status-changed';
 
@@ -683,6 +684,10 @@ export function SettingsPage() {
           </Section>
 
           {/* Memory */}
+          <Section title="JARVIS Personalization">
+            <PersonalizationSection />
+          </Section>
+
           <Section title="Memory">
             <MemoryStatusRow status={memoryStatus} onRetry={() => { void refreshMemoryStatus(); }} />
             <SettingRow label="Use memory context" description="Automatically inject relevant memories into conversations">
